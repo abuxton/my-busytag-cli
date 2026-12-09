@@ -36,7 +36,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         DistributedNotificationCenter.default().addObserver(forName: Self.showNote, object: nil, queue: .main) { [weak self] _ in
-            self?.showWindow()
+            MainActor.assumeIsolated { self?.showWindow() }
         }
         Controller.shared.start()
         // Launched at login: stay quiet in the menu bar. Opened by you: show the panel.
