@@ -27,6 +27,10 @@ without the vendor app. With it you can:
 ln -s "$PWD/bin/tag" /usr/local/bin/tag   # optional: the command line helper
 ```
 
+Opening TagBar shows its panel in a window; after that it lives in the menu bar (a tag icon). Opening it again
+brings the window back. If you can't see the icon, it's hidden by the notch or by macOS: check
+**System Settings › Menu Bar** and allow TagBar. TagBar works fine with the icon hidden; just open the app.
+
 You need Xcode or the Command Line Tools (Swift 5.10+) and macOS 14 or later. **Quit the vendor
 Busy Tag app first**: only one program can use the tag's serial port.
 

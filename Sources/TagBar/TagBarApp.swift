@@ -5,11 +5,8 @@ import UniformTypeIdentifiers
 
 @main
 struct TagBarApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var c = Controller.shared
-
-    init() {
-        DispatchQueue.main.async { Controller.shared.start() }
-    }
 
     var body: some Scene {
         MenuBarExtra {
@@ -18,6 +15,53 @@ struct TagBarApp: App {
             Image(systemName: c.info == nil ? "tag.slash" : (c.layers.resolved.leds == "000000" ? "tag" : "tag.fill"))
         }
         .menuBarExtraStyle(.window)
+    }
+}
+
+/// Keeps TagBar to one copy, and shows the panel in a window whenever you open the app,
+/// so it can't get lost when the menu bar icon is hidden (notch, or Menu Bar settings).
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    static let showNote = Notification.Name("io.github.abuxton.tagbar.show")
+    private var window: NSWindow?
+
+    func applicationDidFinishLaunching(_ note: Notification) {
+        let me = NSRunningApplication.current
+        let others = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "")
+            .filter { $0.processIdentifier != me.processIdentifier }
+        if !others.isEmpty {
+            // Another copy owns the tag: ask it to show itself, then leave.
+            DistributedNotificationCenter.default().postNotificationName(Self.showNote, object: nil, deliverImmediately: true)
+            NSApp.terminate(nil)
+            return
+        }
+        DistributedNotificationCenter.default().addObserver(forName: Self.showNote, object: nil, queue: .main) { [weak self] _ in
+            self?.showWindow()
+        }
+        Controller.shared.start()
+        // Launched at login: stay quiet in the menu bar. Opened by you: show the panel.
+        let atLogin = (NSAppleEventManager.shared().currentAppleEvent?.paramDescriptor(forKeyword: keyAEPropData)?
+            .enumCodeValue == keyAELaunchedAsLogInItem)
+        if !atLogin { showWindow() }
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        showWindow()
+        return true
+    }
+
+    func showWindow() {
+        if window == nil {
+            let w = NSWindow(contentRect: .zero, styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
+            w.title = "TagBar"
+            w.isReleasedWhenClosed = false
+            w.contentView = NSHostingView(rootView: Panel().environmentObject(Controller.shared))
+            w.setContentSize(w.contentView!.fittingSize)
+            w.center()
+            window = w
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        window?.makeKeyAndOrderFront(nil)
     }
 }
 
