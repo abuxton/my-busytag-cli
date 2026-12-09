@@ -5,7 +5,13 @@
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue)
 
 TagBar is a small menu bar app (plus a `tag` command) that drives a [Busy Tag](https://www.busytag.com) over USB
-without the vendor app. With it you can:
+without the vendor app.
+
+<p align="center">
+  <img src="assets/Screenshot-final-ui.png" alt="The TagBar panel: status buttons, a text box, colour swatches, brightness, pictures on the tag with thumbnails, the focus timer and automation settings" width="468">
+</p>
+
+With it you can:
 
 - **Set your status in one click.** Free, Busy, Focus, On a call, Away, Lunch, Gone home and Off each have a colour and a card.
 - **Put your own words on the tag.** Type `🍕 Pizza's here` and the leading emoji becomes the big symbol.
