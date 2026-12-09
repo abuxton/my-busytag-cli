@@ -24,9 +24,28 @@ without the vendor app. With it you can:
 
 ## Install
 
+### With Homebrew (this repo is its own tap)
+
+```bash
+brew tap abuxton/my-busytag-cli https://github.com/abuxton/my-busytag-cli
+brew install tagbar
+brew services start tagbar        # run TagBar now and at login
+```
+
+Homebrew builds TagBar from source on your Mac, so macOS doesn't warn that it comes from an unidentified developer.
+This installs `TagBar.app` and the `tag` command. To keep the app with your others, run
+`ln -sf "$(brew --prefix tagbar)/TagBar.app" ~/Applications/`. To upgrade, run `brew update && brew upgrade tagbar`.
+
+### Prebuilt app
+
+Download `TagBar.app.zip` from the [latest release](https://github.com/abuxton/my-busytag-cli/releases/latest)
+and unzip it into `~/Applications`. The app isn't notarised, so the first time, right-click it and choose **Open**.
+
+### From source
+
 ```bash
 ./scripts/build-app.sh --install     # builds TagBar.app into ~/Applications and starts it
-ln -s "$PWD/bin/tag" /usr/local/bin/tag   # optional: the command line helper
+ln -s "$PWD/bin/tag" /opt/homebrew/bin/tag   # optional: the command line helper
 ```
 
 Opening TagBar shows its panel in a window; after that it lives in the menu bar (a tag icon). Opening it again
