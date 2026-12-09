@@ -150,7 +150,11 @@ struct Panel: View {
                 case .image(let url):
                     Image(nsImage: NSImage(contentsOf: url) ?? NSImage()).resizable().scaledToFill()
                 case .file(let name):
-                    ZStack { Color.black; Text(name).font(.system(size: 7)).foregroundStyle(.white).padding(2) }
+                    if let img = c.preview(name) {
+                        Image(nsImage: img).resizable().scaledToFill()
+                    } else {
+                        ZStack { Color.black; ProgressView().controlSize(.small) }.help(name)
+                    }
                 }
             }
             .frame(width: 42, height: 49)
@@ -281,6 +285,13 @@ struct Panel: View {
                 Button("Rename") { commitRename(f.name) }
                 Button("Cancel") { renaming = nil }
             } else {
+                Group {
+                    if let img = c.preview(f.name) { Image(nsImage: img).resizable().scaledToFill() }
+                    else { Color.secondary.opacity(0.15) }
+                }
+                .frame(width: 24, height: 28)
+                .clipShape(RoundedRectangle(cornerRadius: 3))
+                .onTapGesture { c.showFile(f.name) }
                 Button(f.name) { c.showFile(f.name) }.buttonStyle(.link).lineLimit(1).truncationMode(.middle)
                     .help("Show on the tag")
                 Spacer()

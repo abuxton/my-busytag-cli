@@ -79,6 +79,7 @@ final class Controller: ObservableObject {
     }
 
     func start() {
+        device.onStored = { [weak self] name, data in self?.storePreview(name, data) }
         device.onStatus = { [weak self] info, problem in
             guard let self else { return }
             let reconnected = info != nil && self.info == nil
@@ -148,6 +149,7 @@ final class Controller: ObservableObject {
             switch r {
             case .success(let n):
                 self.lastError = nil
+                self.movePreview(old, to: n)
                 if self.layers.base.screen == .file(old) { var l = self.layers.base; l.screen = .file(n); self.userChose(l) }
             case .failure(let e): self.lastError = "\(e)"
             }
@@ -158,9 +160,67 @@ final class Controller: ObservableObject {
 
     func deleteFile(_ name: String) {
         device.delete(name) { [weak self] r in
-            if case .failure(let e) = r { self?.lastError = "\(e)" }
+            switch r {
+            case .success: self?.dropPreview(name)
+            case .failure(let e): self?.lastError = "\(e)"
+            }
             self?.filesVersion += 1
         }
+    }
+
+    // MARK: previews of pictures on the tag
+
+    /// Copies of the tag's pictures on this Mac, so the panel can show them.
+    @Published private(set) var previews: [String: NSImage] = [:]
+    private var fetching: Set<String> = []
+
+    private lazy var previewDir: URL = {
+        let d = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("io.github.abuxton.tagbar/Previews", isDirectory: true)
+        try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+        return d
+    }()
+
+    private func previewFile(_ name: String) -> URL {
+        previewDir.appendingPathComponent(name.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? name)
+    }
+
+    /// The picture called `name` on the tag, if we have it; otherwise it's fetched from the tag
+    /// once and the view updates when it arrives.
+    func preview(_ name: String) -> NSImage? {
+        if let img = previews[name] { return img }
+        if let img = NSImage(contentsOf: previewFile(name)) {
+            DispatchQueue.main.async { self.previews[name] = img }
+            return img
+        }
+        DispatchQueue.main.async { self.fetchPreview(name) }
+        return nil
+    }
+
+    private func fetchPreview(_ name: String) {
+        guard info != nil, !fetching.contains(name), previews[name] == nil else { return }
+        fetching.insert(name)
+        device.run({ try $0.download(name) }) { [weak self] r in
+            guard let self else { return }
+            self.fetching.remove(name)
+            if case .success(let data) = r { self.storePreview(name, data) }
+        }
+    }
+
+    private func storePreview(_ name: String, _ data: Data) {
+        try? data.write(to: previewFile(name))
+        previews[name] = NSImage(data: data)
+    }
+
+    private func movePreview(_ old: String, to new: String) {
+        try? FileManager.default.removeItem(at: previewFile(new))
+        try? FileManager.default.moveItem(at: previewFile(old), to: previewFile(new))
+        previews[new] = previews.removeValue(forKey: old)
+    }
+
+    private func dropPreview(_ name: String) {
+        try? FileManager.default.removeItem(at: previewFile(name))
+        previews[name] = nil
     }
 
     func showFile(_ name: String) {

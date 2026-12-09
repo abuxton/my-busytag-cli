@@ -12,6 +12,8 @@ public final class TagDevice: @unchecked Sendable {
 
     /// Connection changes: info when connected, otherwise the reason it isn't.
     public var onStatus: ((Info?, String?) -> Void)?
+    /// A picture was stored on the tag under this name, with these bytes (for previews).
+    public var onStored: ((String, Data) -> Void)?
 
     private let q = DispatchQueue(label: "tagbar.device")
     private var link: TagLink?
@@ -76,6 +78,8 @@ public final class TagDevice: @unchecked Sendable {
             guard TagLink.isValidName(name) else { throw TagError.device("“\(name)” can't be used as a name on the tag") }
             try self.stepAside(link, from: name)
             try self.put(link, name, p.data)
+            let stored = self.onStored
+            DispatchQueue.main.async { stored?(name, p.data) }
             return name
         }, done: done)
     }
@@ -214,9 +218,9 @@ public final class TagDevice: @unchecked Sendable {
                 if l.legacy {
                     // What the vendor app does on 1.x: keep the drive on, don't auto-show dropped
                     // files, don't rescan storage on its own (we tell it what to show).
-                    try? l.command("AT+UMSA=1")
-                    try? l.command("AT+SAD=0")
-                    try? l.command("AT+AASS=0")
+                    _ = try? l.command("AT+UMSA=1")
+                    _ = try? l.command("AT+SAD=0")
+                    _ = try? l.command("AT+AASS=0")
                     drive = Self.findDrive(named: name)
                 }
                 ours = names(l).filter(Self.isOurs)
