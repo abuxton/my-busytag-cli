@@ -10,7 +10,7 @@ struct TagBarApp: App {
 
     var body: some Scene {
         MenuBarExtra {
-            Panel().environmentObject(c)
+            Panel().frame(width: 400).environmentObject(c)
         } label: {
             Image(systemName: c.info == nil ? "tag.slash" : (c.layers.resolved.leds == "000000" ? "tag" : "tag.fill"))
         }
@@ -26,6 +26,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var window: NSWindow?
 
     func applicationDidFinishLaunching(_ note: Notification) {
+        // Layout check for development: TagBar --snapshot out.png [width] draws the panel and exits.
+        let args = CommandLine.arguments
+        if let i = args.firstIndex(of: "--snapshot"), i + 1 < args.count {
+            let width = args.count > i + 2 ? Double(args[i + 2]) ?? 460 : 460
+            let host = NSHostingView(rootView: Panel().environmentObject(Controller.shared).frame(width: width))
+            host.frame = NSRect(origin: .zero, size: host.fittingSize)
+            host.layoutSubtreeIfNeeded()
+            if let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
+                host.cacheDisplay(in: host.bounds, to: rep)
+                try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: args[i + 1]))
+            }
+            exit(0)
+        }
         let me = NSRunningApplication.current
         let others = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "")
             .filter { $0.processIdentifier != me.processIdentifier }
@@ -52,12 +65,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func showWindow() {
         if window == nil {
-            let w = NSWindow(contentRect: .zero, styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
+            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 460, height: 600),
+                             styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
             w.title = "TagBar"
             w.isReleasedWhenClosed = false
-            w.contentView = NSHostingView(rootView: Panel().environmentObject(Controller.shared))
-            w.setContentSize(w.contentView!.fittingSize)
-            w.center()
+            let host = NSHostingView(rootView: Panel().environmentObject(Controller.shared))
+            host.sizingOptions = [.minSize]
+            w.contentView = host
+            w.contentMinSize = NSSize(width: 400, height: 560)
+            w.setContentSize(NSSize(width: 460, height: max(600, host.fittingSize.height)))
+            w.setFrameAutosaveName("TagBarPanel")   // remembers the size and place you leave it
+            if !w.setFrameUsingName("TagBarPanel") { w.center() }
             window = w
         }
         NSApp.activate(ignoringOtherApps: true)
@@ -86,8 +104,8 @@ struct Panel: View {
             Divider()
             footer
         }
-        .padding(14)
-        .frame(width: 340)
+        .padding(16)
+        .frame(minWidth: 400, maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
     // MARK: sections
@@ -178,18 +196,25 @@ struct Panel: View {
     }
 
     private var colours: some View {
-        HStack(spacing: 5) {
-            ForEach(swatches, id: \.self) { h in
-                Circle()
-                    .fill(Color(nsColor: Renderer.color(h)))
-                    .overlay(Circle().stroke(Color.primary.opacity(c.draftColor == h ? 0.9 : 0.15), lineWidth: c.draftColor == h ? 2 : 1))
-                    .frame(width: 20, height: 20)
-                    .onTapGesture { c.setColor(h) }
-                    .help("#\(h)")
+        VStack(spacing: 8) {
+            // Swatches share the width, so the row never pushes the panel wider.
+            HStack(spacing: 0) {
+                ForEach(swatches, id: \.self) { h in
+                    Circle()
+                        .fill(Color(nsColor: Renderer.color(h)))
+                        .overlay(Circle().stroke(Color.primary.opacity(c.draftColor == h ? 0.9 : 0.15), lineWidth: c.draftColor == h ? 2.5 : 1))
+                        .frame(width: 22, height: 22)
+                        .frame(maxWidth: .infinity)
+                        .contentShape(Rectangle())
+                        .onTapGesture { c.setColor(h) }
+                        .help("#\(h)")
+                }
             }
-            Spacer(minLength: 0)
-            Image(systemName: "sun.max").foregroundStyle(.secondary).font(.caption)
-            Slider(value: $c.brightness, in: 5...100).frame(width: 60).help("Screen brightness")
+            HStack(spacing: 8) {
+                Image(systemName: "sun.min").foregroundStyle(.secondary)
+                Slider(value: $c.brightness, in: 5...100).help("Screen brightness")
+                Image(systemName: "sun.max").foregroundStyle(.secondary)
+            }
         }
     }
 
