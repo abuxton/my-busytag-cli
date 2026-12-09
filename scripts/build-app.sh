@@ -17,6 +17,8 @@ echo "Built $APP"
 if [[ "${1:-}" == "--install" ]]; then
   mkdir -p "$HOME/Applications"
   pkill -x TagBar 2>/dev/null || true
+  # Wait for it to exit, or the new copy sees it running and steps aside.
+  for _ in $(seq 1 50); do pgrep -x TagBar >/dev/null || break; sleep 0.1; done
   rm -rf "$HOME/Applications/TagBar.app"
   cp -R "$APP" "$HOME/Applications/"
   open "$HOME/Applications/TagBar.app"
