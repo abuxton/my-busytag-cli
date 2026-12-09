@@ -12,7 +12,9 @@ without the vendor app. With it you can:
 - **Pick an LED colour** from twelve swatches. It also sets the card background. A slider sets screen brightness.
 - **Show any picture.** Drop it on the panel or choose it. JPEG, PNG and HEIC are cropped to the 240 × 280 screen;
   animated GIFs stay animated, scaled to fit when they're 1 MB or less.
-- **Manage what's on the tag:** see its pictures, show one, delete one, or copy a picture over under its own name.
+- **Manage what's on the tag:** see its pictures, show, rename or delete one, or copy a picture over and name it first.
+  Pictures keep their own names (`Holiday.JPG` is stored as `Holiday.png`, since it's converted). The only change
+  is that commas, which the tag can't take, become spaces.
 - **Go red automatically:**
   - during **calendar meetings**, from any calendar macOS knows about (iCloud, Google, Exchange), with an amber
     "Meeting in 4 min" warning first;
@@ -66,7 +68,10 @@ tag say "Deploying 🚀" --color 22C55E --sub "back at 3"
 tag notify "Build finished" --emoji ✅ --color 16A34A --seconds 20
 tag color FF8800
 tag bright 60
-tag image ~/Pictures/party-parrot.gif
+tag image ~/Pictures/party-parrot.gif      # stored as "party-parrot.gif"
+tag image ~/Pictures/IMG_0042.HEIC --name "Office cat"
+tag rename "Office cat.png" "Desk cat"     # the extension is kept
+tag rm "Desk cat.png"
 tag show def.png                           # a picture already on the tag
 tag timer 25 | tag timer stop
 tag clear                                  # drop alerts and your override; let automatic states back in
@@ -81,7 +86,9 @@ Every command is a plain GET or POST. Parameters can be sent in the query string
 | `/notify` | `text` (required), `sub`, `color`, `emoji`, `seconds` |
 | `/color` | `hex` |
 | `/brightness` | `level` (1–100) |
-| `/image` | `path` (a file on this Mac) or `file` (a name on the tag) |
+| `/image` | `path` (a file on this Mac, copied and shown; optional `name`) or `file` (a name on the tag) |
+| `/rename` | `from`, `to` |
+| `/delete` | `file` |
 | `/timer` | `minutes`, or `stop=1` |
 | `/clear`, `/state`, `/files` | none |
 

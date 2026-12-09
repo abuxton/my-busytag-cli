@@ -115,6 +115,43 @@ public final class TagLink {
 
     public func freeSpace() throws -> Int { Int(try query("AT+GFSS")) ?? 0 }
 
+    /// Read a file back from the tag. Reply: `+GF:<name>,<size>`, CR LF, the raw bytes, then OK.
+    public func download(_ name: String) throws -> Data {
+        let cmd = "AT+GF=\(name)"
+        try drain()
+        try channel.write(Data((cmd + "\r\n").utf8))
+        let deadline = Date().addingTimeInterval(5)
+        var size = -1
+        while size < 0 {
+            guard let line = try nextLine(until: deadline) else { throw TagError.noReply(cmd) }
+            if line.hasPrefix("ERROR") { throw TagError.device("\(cmd) → \(line)") }
+            if line.hasPrefix("+GF:"), let comma = line.lastIndex(of: ",") {
+                size = Int(line[line.index(after: comma)...]) ?? -1
+                if size < 0 { throw TagError.device("\(cmd) → \(line)") }
+            }
+        }
+        // One CR LF separates the header from the bytes.
+        let gapDeadline = Date().addingTimeInterval(2)
+        while buf.count < 2 && Date() < gapDeadline { buf.append(try channel.read(timeout: 0.1)) }
+        if buf.starts(with: [0x0D, 0x0A]) { buf = Data(buf.dropFirst(2)) }
+        let end = Date().addingTimeInterval(5 + Double(size) / 50_000)
+        while buf.count < size {
+            if Date() > end { throw TagError.noReply(cmd) }
+            buf.append(try channel.read(timeout: 0.1))
+        }
+        let data = Data(buf.prefix(size))
+        buf = Data(buf.dropFirst(size))
+        _ = try? readReply(cmd, timeout: 1)
+        return data
+    }
+
+    /// Names the tag accepts: anything printable except commas (they separate AT arguments)
+    /// and slashes, up to 64 characters.
+    public static func isValidName(_ name: String) -> Bool {
+        !name.isEmpty && name.count <= 64 && !name.hasPrefix(".") &&
+            !name.contains(where: { $0 == "," || $0 == "/" || $0 == "\\" || $0.isNewline || ($0.asciiValue.map { $0 < 32 } ?? false) })
+    }
+
     /// Store a file on the tag. A file that is on screen cannot be overwritten.
     public func upload(_ name: String, _ data: Data) throws {
         let cmd = "AT+UF=\(name),\(data.count)"

@@ -56,6 +56,12 @@ final class TagLinkTests: XCTestCase {
         XCTAssertEqual(ch.written[2].utf8.count, 1)
     }
 
+    func testDownloadReadsExactBytes() throws {
+        let payload = "\u{89}PNG-bytes-with\r\nOK-inside"
+        let link = TagLink(FakeChannel(["+GF:a.png,\(payload.utf8.count)\r\n\r\n\(payload)\r\nOK\r\n"]))
+        XCTAssertEqual(try link.download("a.png"), Data(payload.utf8))
+    }
+
     func testNoReplyThrows() {
         let link = TagLink(FakeChannel([]))
         XCTAssertThrowsError(try link.command("AT", timeout: 0.2))
@@ -125,7 +131,15 @@ final class RendererTests: XCTestCase {
 
 final class NamingTests: XCTestCase {
     func testDeviceNames() {
-        XCTAssertEqual(TagDevice.deviceName(for: URL(fileURLWithPath: "/x/My Cat (1).JPG"), ext: "png"), "my_cat_1.png")
+        XCTAssertEqual(TagDevice.deviceName("My Cat (1).JPG", ext: "png"), "My Cat (1).png")
+        XCTAssertEqual(TagDevice.deviceName("party parrot.gif", ext: "gif"), "party parrot.gif")
+        XCTAssertEqual(TagDevice.deviceName("v1.2 final", ext: "png"), "v1.2 final.png")
+        XCTAssertEqual(TagDevice.deviceName("a,b/c", ext: "png"), "a b c.png")
+        XCTAssertEqual(TagDevice.deviceName("Office wall, v2", ext: "png"), "Office wall v2.png")
+        XCTAssertEqual(TagDevice.deviceName("  ", ext: "png"), "picture.png")
+        XCTAssertEqual(TagDevice.deviceName(String(repeating: "x", count: 100), ext: "png").count, 64)
+        XCTAssertTrue(TagLink.isValidName("émoji😀 name.png"))
+        XCTAssertFalse(TagLink.isValidName("comma,name.png"))
         XCTAssertTrue(TagDevice.isOurs("tb0a1b2c.png"))
         XCTAssertFalse(TagDevice.isOurs("def.png"))
         XCTAssertEqual(TagDevice.hash6("x"), TagDevice.hash6("x"))

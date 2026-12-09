@@ -133,13 +133,34 @@ extension Controller {
             if let path = p["path"] {
                 let url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
                 guard FileManager.default.isReadableFile(atPath: url.path) else { return (404, ["error": "can't read \(path)"]) }
-                showImage(url)
+                let r: Result<String, Error> = await withCheckedContinuation { cont in
+                    showImage(url, name: p["name"]) { cont.resume(returning: $0) }
+                }
+                switch r {
+                case .success(let n): var s = state(); s["file"] = n; return (200, s)
+                case .failure(let e): return (503, ["error": "\(e)"])
+                }
             } else if let f = p["file"] {
                 showFile(f)
             } else {
                 return (400, ["error": "path=/some/picture.png or file=name-on-tag.png"])
             }
             return (200, state())
+        case "/rename":
+            guard let from = p["from"], let to = p["to"] else { return (400, ["error": "from=old-name.png to=new name"]) }
+            let r: Result<String, Error> = await withCheckedContinuation { cont in
+                renameFile(from, to: to) { cont.resume(returning: $0) }
+            }
+            switch r {
+            case .success(let n): return (200, ["file": n])
+            case .failure(let e): return (503, ["error": "\(e)"])
+            }
+        case "/delete":
+            guard let f = p["file"] else { return (400, ["error": "file=name-on-tag.png"]) }
+            let r: Result<Void, Error> = await withCheckedContinuation { cont in device.delete(f) { cont.resume(returning: $0) } }
+            filesVersion += 1
+            if case .failure(let e) = r { return (503, ["error": "\(e)"]) }
+            return (200, ["deleted": f])
         case "/timer":
             if p["stop"] != nil { stopTimer() } else { startTimer(minutes: Int(p["minutes"] ?? p["text"] ?? "") ?? 25) }
             return (200, state())
@@ -157,7 +178,7 @@ extension Controller {
                 }
             }
         default:
-            return (404, ["error": "unknown path", "paths": ["/state", "/status", "/notify", "/color", "/brightness", "/image", "/timer", "/clear", "/files"]])
+            return (404, ["error": "unknown path", "paths": ["/state", "/status", "/notify", "/color", "/brightness", "/image", "/rename", "/delete", "/timer", "/clear", "/files"]])
         }
     }
 

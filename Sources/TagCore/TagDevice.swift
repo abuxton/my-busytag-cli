@@ -67,15 +67,51 @@ public final class TagDevice: @unchecked Sendable {
         }
     }
 
-    /// Copy a picture onto the tag under a readable name and return that name.
-    public func copy(imageAt url: URL, done: @escaping (Result<String, Error>) -> Void) {
+    /// Copy a picture onto the tag, under its own name unless you give another, and return the
+    /// name used. A picture already there with that name is replaced.
+    public func copy(imageAt url: URL, as wanted: String? = nil, done: @escaping (Result<String, Error>) -> Void) {
         run({ link in
             let p = try Renderer.prepare(imageAt: url)
-            let name = Self.deviceName(for: url, ext: p.ext)
-            if (try? link.currentImage()) == name, let other = self.ours.last { try link.show(other) }
+            let name = Self.deviceName(wanted ?? url.lastPathComponent, ext: p.ext)
+            guard TagLink.isValidName(name) else { throw TagError.device("“\(name)” can't be used as a name on the tag") }
+            try self.stepAside(link, from: name)
             try self.put(link, name, p.data)
             return name
         }, done: done)
+    }
+
+    /// Rename a picture on the tag: read it back, store it under the new name, delete the old.
+    public func rename(_ old: String, to newName: String, done: @escaping (Result<String, Error>) -> Void) {
+        run({ link in
+            let ext = (old as NSString).pathExtension
+            let name = Self.deviceName(newName, ext: ext)
+            guard TagLink.isValidName(name) else { throw TagError.device("“\(name)” can't be used as a name on the tag") }
+            if name == old { return name }
+            if link.legacy, let d = self.liveDrive(link) {
+                try FileManager.default.moveItem(at: d.appendingPathComponent(old), to: d.appendingPathComponent(name))
+                return name
+            }
+            let existing = Set(((try? link.files()) ?? []).map(\.name))
+            if existing.contains(name) { throw TagError.device("there's already a picture called “\(name)”") }
+            let data = try link.download(old)
+            try link.upload(name, data)
+            let wasShown = (try? link.currentImage()) == old
+            if wasShown { try self.show(link, name); self.shownScreen = name }
+            try link.delete(old)
+            return name
+        }, done: done)
+    }
+
+    /// A picture on screen can't be overwritten: show another one first.
+    private func stepAside(_ link: TagLink, from name: String) throws {
+        guard (try? link.currentImage()) == name else { return }
+        let others = ((try? link.files()) ?? []).map(\.name).filter {
+            $0 != name && ($0.lowercased().hasSuffix(".png") || $0.lowercased().hasSuffix(".gif"))
+        }
+        if let other = ours.last(where: { $0 != name }) ?? others.first {
+            try show(link, other)
+            shownScreen = other
+        }
     }
 
     public func forgetShown() { q.async { self.shownScreen = nil } }
@@ -294,16 +330,26 @@ public final class TagDevice: @unchecked Sendable {
         return String(format: "%06x", Int(h & 0xFFFFFF))
     }
 
-    /// "My Cat (1).JPG" → "my_cat_1.png": plain, short, no spaces.
-    public static func deviceName(for url: URL, ext: String) -> String {
-        let stem = url.deletingPathExtension().lastPathComponent.lowercased()
-        var out = ""
-        for ch in stem {
-            if ch.isASCII && (ch.isLetter || ch.isNumber) { out.append(ch) }
-            else if !out.hasSuffix("_") { out.append("_") }
+    /// The name a picture gets on the tag: yours, as typed, with the extension the stored file
+    /// really has ("Holiday.JPG" is stored as a PNG, so "Holiday.png"). Commas and slashes,
+    /// which the tag can't take, become spaces; long names are shortened.
+    public static func deviceName(_ wanted: String, ext: String) -> String {
+        var stem = wanted.trimmingCharacters(in: .whitespacesAndNewlines)
+        let given = (stem as NSString).pathExtension.lowercased()
+        if ["png", "gif", "jpg", "jpeg", "heic", "heif", "webp", "tif", "tiff", "bmp"].contains(given) {
+            stem = (stem as NSString).deletingPathExtension
         }
-        out = String(out.trimmingCharacters(in: CharacterSet(charactersIn: "_")).prefix(24))
-        if out.isEmpty || isOurs("\(out).\(ext)") { out = "img_" + hash6(url.path) }
-        return "\(out).\(ext)"
+        stem = String(stem.map { ",/\\".contains($0) || $0.isNewline ? " " : $0 })
+            .split(separator: " ", omittingEmptySubsequences: true).joined(separator: " ")
+            .trimmingCharacters(in: CharacterSet(charactersIn: " ."))
+        let ext = ext.lowercased()
+        stem = String(stem.prefix(64 - ext.count - 1))
+        if stem.isEmpty { stem = "picture" }
+        // Don't collide with the app's own status-card cache names.
+        if isOurs("\(stem).\(ext)") { stem += " picture" }
+        return "\(stem).\(ext)"
     }
+
+    /// Hide the app's own status-card files from people.
+    public static func isCacheFile(_ name: String) -> Bool { isOurs(name) }
 }

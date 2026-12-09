@@ -6,8 +6,10 @@
 #   tag notify "Build finished" [--color 16A34A] [--emoji ✅] [--seconds 20]
 #   tag color FF8800
 #   tag bright 60
-#   tag image ~/Pictures/cat.gif        (a picture on this Mac)
+#   tag image ~/Pictures/cat.gif [--name "Office cat"]   (copied under its own name unless renamed)
 #   tag show def.png                    (a picture already on the tag)
+#   tag rename "Office cat.gif" "Cat"   (the extension is kept)
+#   tag rm "Office cat.gif"
 #   tag timer [25] | tag timer stop
 #   tag clear                           (drop alerts, let calendar/calls take over again)
 #   tag files | tag state
@@ -51,12 +53,16 @@ case $cmd in
     call "$path" "text=$text" ${o[@]+"${o[@]}"} ;;
   color|colour) call /color "hex=${1:?usage: tag color RRGGBB}" ;;
   bright|brightness) call /brightness "level=${1:?usage: tag bright 1-100}" ;;
-  image|img) f=${1:?usage: tag image FILE}; [[ $f == /* || $f == ~* ]] || f="$PWD/$f"; call /image "path=$f" ;;
+  image|img)
+    f=${1:?usage: tag image FILE [--name NAME]}; [[ $f == /* || $f == ~* ]] || f="$PWD/$f"
+    if [[ ${2:-} == --name || ${2:-} == -n ]]; then call /image "path=$f" "name=${3:?--name needs a value}"; else call /image "path=$f"; fi ;;
+  rename|mv) call /rename "from=${1:?usage: tag rename OLD NEW}" "to=${2:?usage: tag rename OLD NEW}" ;;
+  rm|delete) call /delete "file=${1:?usage: tag rm NAME-ON-TAG}" ;;
   show)   call /image "file=${1:?usage: tag show NAME-ON-TAG}" ;;
   timer)  if [[ ${1:-} == stop ]]; then call /timer stop=1; else call /timer "minutes=${1:-25}"; fi ;;
   clear)  call /clear ;;
   files)  call /files ;;
   state)  call /state ;;
-  -h|--help|help) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//' ;;
+  -h|--help|help) sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//' ;;
   *) echo "tag: unknown command '$cmd' (try: tag help)" >&2; exit 2 ;;
 esac

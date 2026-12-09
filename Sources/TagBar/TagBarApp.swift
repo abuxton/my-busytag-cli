@@ -88,6 +88,10 @@ struct Panel: View {
     @State private var files: [TagLink.DeviceFile] = []
     @State private var showFiles = false
     @State private var dropping = false
+    @State private var pendingCopy: URL?
+    @State private var copyName = ""
+    @State private var renaming: String?
+    @State private var newName = ""
     @FocusState private var typing: Bool
 
     var body: some View {
@@ -222,7 +226,7 @@ struct Panel: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Button { pickImage() } label: { Label("Picture…", systemImage: "photo") }
-                Text("or drop one here").font(.caption).foregroundStyle(.secondary)
+                Text(c.copying.map { "Copying “\($0)”…" } ?? "or drop one here").font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 Spacer()
                 Button { showFiles.toggle(); if showFiles { loadFiles() } } label: {
                     Label("On tag", systemImage: showFiles ? "chevron.down" : "chevron.right")
@@ -238,26 +242,58 @@ struct Panel: View {
                 return true
             } isTargeted: { dropping = $0 }
 
+            if let u = pendingCopy {
+                HStack(spacing: 6) {
+                    Text("Name on tag").font(.caption).foregroundStyle(.secondary)
+                    TextField("name", text: $copyName).textFieldStyle(.roundedBorder).onSubmit { commitCopy(u) }
+                    Button("Copy") { commitCopy(u) }.keyboardShortcut(.defaultAction)
+                    Button("Cancel") { pendingCopy = nil }
+                }
+                if files.contains(where: { stem($0.name) == copyName.trimmingCharacters(in: .whitespaces) }) {
+                    Text("Replaces the picture already called “\(copyName)”.").font(.caption).foregroundStyle(.orange)
+                }
+            }
+
             if showFiles {
+                let mine = files.filter { !TagDevice.isCacheFile($0.name) && [".png", ".gif"].contains(where: $0.name.lowercased().hasSuffix) }
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 2) {
-                        ForEach(files.filter { $0.name.hasSuffix(".png") || $0.name.hasSuffix(".gif") }, id: \.name) { f in
-                            HStack {
-                                Button(f.name) { c.showFile(f.name) }.buttonStyle(.link)
-                                Spacer()
-                                Text("\(f.size / 1024) KB").font(.caption2).foregroundStyle(.secondary)
-                                Button { delete(f.name) } label: { Image(systemName: "trash") }
-                                    .buttonStyle(.borderless).help("Delete from tag")
-                            }
-                        }
+                    VStack(alignment: .leading, spacing: 4) {
+                        if mine.isEmpty { Text("No pictures on the tag yet.").font(.caption).foregroundStyle(.secondary) }
+                        ForEach(mine, id: \.name) { f in fileRow(f) }
                         Button { copyImage() } label: { Label("Copy a picture onto the tag…", systemImage: "square.and.arrow.down") }
                             .buttonStyle(.borderless).font(.caption).padding(.top, 4)
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .frame(maxHeight: 140)
+                .frame(minHeight: 60, maxHeight: 220)
+            }
+        }
+        .onChange(of: c.filesVersion) { if showFiles { loadFiles() } }
+    }
+
+    @ViewBuilder
+    private func fileRow(_ f: TagLink.DeviceFile) -> some View {
+        HStack(spacing: 6) {
+            if renaming == f.name {
+                TextField("new name", text: $newName).textFieldStyle(.roundedBorder)
+                    .onSubmit { commitRename(f.name) }
+                Text("." + (f.name as NSString).pathExtension).font(.caption).foregroundStyle(.secondary)
+                Button("Rename") { commitRename(f.name) }
+                Button("Cancel") { renaming = nil }
+            } else {
+                Button(f.name) { c.showFile(f.name) }.buttonStyle(.link).lineLimit(1).truncationMode(.middle)
+                    .help("Show on the tag")
+                Spacer()
+                Text("\(max(1, f.size / 1024)) KB").font(.caption2).foregroundStyle(.secondary)
+                Button { renaming = f.name; newName = stem(f.name) } label: { Image(systemName: "pencil") }
+                    .buttonStyle(.borderless).help("Rename")
+                Button { c.deleteFile(f.name) } label: { Image(systemName: "trash") }
+                    .buttonStyle(.borderless).help("Delete from tag")
             }
         }
     }
+
+    private func stem(_ name: String) -> String { (name as NSString).deletingPathExtension }
 
     private var timerRow: some View {
         HStack {
@@ -313,14 +349,25 @@ struct Panel: View {
 
     private func pickImage() { if let u = openPanel() { c.showImage(u) } }
 
+    /// Pick a picture, then name it before it's copied.
     private func copyImage() {
         guard let u = openPanel() else { return }
-        c.device.copy(imageAt: u) { r in
-            switch r {
-            case .success(let name): c.showFile(name); loadFiles()
-            case .failure(let e): c.lastError = "\(e)"
-            }
-        }
+        pendingCopy = u
+        copyName = stem(u.lastPathComponent)
+        if files.isEmpty { loadFiles() }
+    }
+
+    private func commitCopy(_ u: URL) {
+        let name = copyName.trimmingCharacters(in: .whitespaces)
+        pendingCopy = nil
+        c.showImage(u, name: name.isEmpty ? nil : name)
+    }
+
+    private func commitRename(_ old: String) {
+        let name = newName.trimmingCharacters(in: .whitespaces)
+        renaming = nil
+        guard !name.isEmpty, name != stem(old) else { return }
+        c.renameFile(old, to: name)
     }
 
     private func loadFiles() {
@@ -329,10 +376,4 @@ struct Panel: View {
         }
     }
 
-    private func delete(_ name: String) {
-        c.device.delete(name) { r in
-            if case .failure(let e) = r { c.lastError = "\(e)" }
-            loadFiles()
-        }
-    }
 }

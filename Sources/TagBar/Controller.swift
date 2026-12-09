@@ -123,11 +123,44 @@ final class Controller: ObservableObject {
         userChose(look)
     }
 
-    func showImage(_ url: URL) {
-        var look = layers.base
-        look.screen = .image(url)
-        if look.leds == "000000" { look.leds = draftColor }
-        userChose(look)
+    /// Bumped whenever pictures on the tag change, so the list reloads.
+    @Published var filesVersion = 0
+    @Published private(set) var copying: String?
+
+    /// Copy a picture onto the tag (under its own name, or `name`) and show it.
+    func showImage(_ url: URL, name: String? = nil, done: ((Result<String, Error>) -> Void)? = nil) {
+        copying = name ?? url.lastPathComponent
+        device.copy(imageAt: url, as: name) { [weak self] r in
+            guard let self else { return }
+            self.copying = nil
+            switch r {
+            case .success(let n): self.lastError = nil; self.showFile(n)
+            case .failure(let e): self.lastError = "\(e)"
+            }
+            self.filesVersion += 1
+            done?(r)
+        }
+    }
+
+    func renameFile(_ old: String, to new: String, done: ((Result<String, Error>) -> Void)? = nil) {
+        device.rename(old, to: new) { [weak self] r in
+            guard let self else { return }
+            switch r {
+            case .success(let n):
+                self.lastError = nil
+                if self.layers.base.screen == .file(old) { var l = self.layers.base; l.screen = .file(n); self.userChose(l) }
+            case .failure(let e): self.lastError = "\(e)"
+            }
+            self.filesVersion += 1
+            done?(r)
+        }
+    }
+
+    func deleteFile(_ name: String) {
+        device.delete(name) { [weak self] r in
+            if case .failure(let e) = r { self?.lastError = "\(e)" }
+            self?.filesVersion += 1
+        }
     }
 
     func showFile(_ name: String) {
