@@ -28,6 +28,7 @@ without the vendor app. With it you can:
 
 ```bash
 brew tap abuxton/my-busytag-cli https://github.com/abuxton/my-busytag-cli
+brew trust abuxton/my-busytag-cli   # newer Homebrew asks you to trust third-party taps
 brew install tagbar
 brew services start tagbar        # run TagBar now and at login
 ```

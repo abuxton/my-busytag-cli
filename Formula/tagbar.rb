@@ -1,5 +1,5 @@
 class Tagbar < Formula
-  desc "Menu bar app and CLI for the Busy Tag: status, words, pictures, calendar and calls"
+  desc "Menu bar app and CLI for the Busy Tag status light: text, pictures, calendar"
   homepage "https://github.com/abuxton/my-busytag-cli"
   url "https://github.com/abuxton/my-busytag-cli/archive/refs/tags/v0.1.0.tar.gz"
   sha256 "73a2b861e8d56d59dada7e02e946ea3947d2962f8ee16c20dacfa1035f375edc"
@@ -7,8 +7,8 @@ class Tagbar < Formula
   head "https://github.com/abuxton/my-busytag-cli.git", branch: "main"
 
   depends_on xcode: ["15.3", :build]
-  depends_on macos: :sonoma
   depends_on arch: :arm64
+  depends_on macos: :sonoma
 
   conflicts_with "tag", because: "both install a `tag` command"
 
