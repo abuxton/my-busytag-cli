@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# tag — drive your Busy Tag through the TagBar app (which must be running).
+#
+#   tag free | busy | focus | call | away | lunch | home | off
+#   tag say "Deploying 🚀" [--color 22C55E] [--emoji 🚀] [--sub "back at 3"]
+#   tag notify "Build finished" [--color 16A34A] [--emoji ✅] [--seconds 20]
+#   tag color FF8800
+#   tag bright 60
+#   tag image ~/Pictures/cat.gif        (a picture on this Mac)
+#   tag show def.png                    (a picture already on the tag)
+#   tag timer [25] | tag timer stop
+#   tag clear                           (drop alerts, let calendar/calls take over again)
+#   tag files | tag state
+set -euo pipefail
+URL="${TAGBAR_URL:-http://127.0.0.1:8737}"
+
+call() {  # call PATH key=value...
+  local path=$1; shift
+  local args=()
+  for kv in "$@"; do args+=(--data-urlencode "$kv"); done
+  local out code
+  if ! out=$(curl -sS -G -w '\n%{http_code}' "${URL}${path}" ${args[@]+"${args[@]}"} 2>/dev/null); then
+    echo "tag: TagBar isn't running (open ~/Applications/TagBar.app)" >&2
+    exit 1
+  fi
+  code=${out##*$'\n'}
+  out=${out%$'\n'*}
+  if [[ $code != 2* ]]; then echo "tag: $out" >&2; exit 1; fi
+  echo "$out"
+}
+
+opts() {  # turn --color X --emoji Y into color=X emoji=Y
+  while [[ $# -gt 0 ]]; do
+    case $1 in
+      --color|-c) echo "color=$2"; shift 2 ;;
+      --emoji|-e) echo "emoji=$2"; shift 2 ;;
+      --sub|-s) echo "sub=$2"; shift 2 ;;
+      --seconds|-t) echo "seconds=$2"; shift 2 ;;
+      *) echo "tag: unknown option $1" >&2; exit 2 ;;
+    esac
+  done
+}
+
+cmd=${1:-state}; shift || true
+case $cmd in
+  free|busy|focus|call|away|lunch|home|off) call /status "preset=$cmd" ;;
+  say|notify)
+    text=${1:?usage: tag $cmd TEXT}; shift
+    o=(); while IFS= read -r line; do o+=("$line"); done < <(opts "$@")
+    [[ $cmd == say ]] && path=/status || path=/notify
+    call "$path" "text=$text" ${o[@]+"${o[@]}"} ;;
+  color|colour) call /color "hex=${1:?usage: tag color RRGGBB}" ;;
+  bright|brightness) call /brightness "level=${1:?usage: tag bright 1-100}" ;;
+  image|img) f=${1:?usage: tag image FILE}; [[ $f == /* || $f == ~* ]] || f="$PWD/$f"; call /image "path=$f" ;;
+  show)   call /image "file=${1:?usage: tag show NAME-ON-TAG}" ;;
+  timer)  if [[ ${1:-} == stop ]]; then call /timer stop=1; else call /timer "minutes=${1:-25}"; fi ;;
+  clear)  call /clear ;;
+  files)  call /files ;;
+  state)  call /state ;;
+  -h|--help|help) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//' ;;
+  *) echo "tag: unknown command '$cmd' (try: tag help)" >&2; exit 2 ;;
+esac
